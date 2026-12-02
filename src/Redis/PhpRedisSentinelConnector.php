@@ -15,8 +15,9 @@ use Throwable;
  * for the current master via getMasterAddrByName(), then delegates to the
  * standard phpredis connection logic against the resolved address.
  *
- * Designed for Bitnami-style topologies (3 data nodes + 3 sentinels), where a
- * shared password authenticates both data plane and sentinel.
+ * Designed for Bitnami-style topologies (3 data nodes + 3 sentinels). By
+ * default the app password also authenticates Sentinel; deployments with
+ * separate Sentinel ACLs can provide sentinel_username and sentinel_password.
  *
  * Required $config keys (in addition to the standard host/port/password):
  *   - sentinel_host:    Sentinel service hostname or IP
@@ -24,6 +25,8 @@ use Throwable;
  *
  * Optional:
  *   - sentinel_port:              Sentinel port (default 26379)
+ *   - sentinel_username:          ACL username for Sentinel; omitted for password-only auth
+ *   - sentinel_password:          Sentinel password; defaults to the app password
  *   - connect_retry_backoff_ms:   list<int> of delays (ms) before each connect
  *                                 retry on a transient DNS failure. Defaults to
  *                                 [100, 250, 500, 1000] (≤ 4 retries, 5 attempts).
@@ -254,8 +257,30 @@ class PhpRedisSentinelConnector extends PhpRedisConnector
             'host' => $config['sentinel_host'],
             'port' => (int) ($config['sentinel_port'] ?? 26379),
             'connectTimeout' => 1.5,
-            'auth' => $config['password'] ?? null,
+            'auth' => $this->sentinelAuth($config),
         ]);
+    }
+
+    /**
+     * Build Sentinel auth while retaining password-only compatibility.
+     *
+     * @param  array<string, mixed>  $config
+     */
+    protected function sentinelAuth(array $config): string|array|null
+    {
+        $password = $config['sentinel_password'] ?? null;
+
+        if ($password === null || $password === '') {
+            $password = $config['password'] ?? null;
+        }
+
+        $username = $config['sentinel_username'] ?? null;
+
+        if ($username !== null && $username !== '' && $password !== null && $password !== '') {
+            return [$username, $password];
+        }
+
+        return $password;
     }
 
     /**
