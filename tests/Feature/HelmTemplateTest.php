@@ -233,6 +233,35 @@ class HelmTemplateTest extends TestCase
             'REDIS_USE_SENTINEL=true must appear on web, worker, and scheduler when redis.useSentinel is true');
     }
 
+    public function test_redis_acl_credentials_are_optional_secret_refs(): void
+    {
+        $out = $this->renderChart(['redis' => ['secret' => 'test-redis-secret']]);
+
+        foreach ([
+            'REDIS_USERNAME' => 'username',
+            'REDIS_SENTINEL_USERNAME' => 'sentinel_username',
+            'REDIS_SENTINEL_PASSWORD' => 'sentinel_password',
+        ] as $environmentName => $secretKey) {
+            $pattern = '/name:\s*'.preg_quote($environmentName, '/').'
+                \s+valueFrom:
+                \s+secretKeyRef:
+                \s+name:\s*test-redis-secret
+                \s+key:\s*'.preg_quote($secretKey, '/').'
+                \s+optional:\s*true/sx';
+
+            $this->assertSame(
+                3,
+                preg_match_all($pattern, $out),
+                $environmentName.' must be an optional Secret reference in web, worker, and scheduler'
+            );
+        }
+
+        $withoutRedis = $this->renderChart();
+        $this->assertStringNotContainsString('name: REDIS_USERNAME', $withoutRedis);
+        $this->assertStringNotContainsString('name: REDIS_SENTINEL_USERNAME', $withoutRedis);
+        $this->assertStringNotContainsString('name: REDIS_SENTINEL_PASSWORD', $withoutRedis);
+    }
+
     public function test_scheduler_now_has_db_and_redis_env_wired(): void
     {
         // Regression guard for the scheduler CronJob bug that caused WEBSITE-10/B/C/D:
