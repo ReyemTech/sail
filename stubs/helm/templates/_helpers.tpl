@@ -141,6 +141,18 @@ limits:
 {{- end }}
 {{- end -}}
 
+{{/* Render the tier grace period, falling back to the global value. */}}
+{{- define "sail.terminationGracePeriod" -}}
+{{- $key := "terminationGracePeriodSeconds" -}}
+{{- $tier := .tier | default dict -}}
+{{- $global := .global | default dict -}}
+{{- if and (hasKey $tier $key) (ne (get $tier $key) nil) -}}
+terminationGracePeriodSeconds: {{ get $tier $key | int64 }}
+{{- else if and (hasKey $global $key) (ne (get $global $key) nil) -}}
+terminationGracePeriodSeconds: {{ get $global $key | int64 }}
+{{- end -}}
+{{- end -}}
+
 {{/*
 Render the env: entries shared by every Laravel pod (web, worker, scheduler).
 Wires SAIL_LOG_, DB_, REDIS_, REDIS_USE_SENTINEL, and AWS_/FILESYSTEM_DISK from

@@ -65,6 +65,74 @@ class HelmTemplateTest extends TestCase
         return $p->getOutput();
     }
 
+    public function test_termination_grace_defaults_are_omitted(): void
+    {
+        $this->assertTerminationGrace([], ['web' => null, 'worker' => null, 'scheduler' => null]);
+    }
+
+    public function test_worker_termination_grace_is_tier_scoped(): void
+    {
+        $this->assertTerminationGrace(
+            ['worker' => ['terminationGracePeriodSeconds' => 360]],
+            ['web' => null, 'worker' => 360, 'scheduler' => null]
+        );
+    }
+
+    public function test_termination_grace_global_and_tier_precedence(): void
+    {
+        $this->assertTerminationGrace(
+            ['global' => ['terminationGracePeriodSeconds' => 45]],
+            ['web' => 45, 'worker' => 45, 'scheduler' => 45]
+        );
+
+        $this->assertTerminationGrace([
+            'global' => ['terminationGracePeriodSeconds' => 45],
+            'web' => ['terminationGracePeriodSeconds' => 12],
+            'worker' => ['terminationGracePeriodSeconds' => 0],
+            'scheduler' => ['terminationGracePeriodSeconds' => 60],
+        ], ['web' => 12, 'worker' => 0, 'scheduler' => 60]);
+
+        $this->assertTerminationGrace([
+            'global' => ['terminationGracePeriodSeconds' => 0],
+            'web' => ['terminationGracePeriodSeconds' => null],
+            'worker' => ['terminationGracePeriodSeconds' => null],
+            'scheduler' => ['terminationGracePeriodSeconds' => null],
+        ], ['web' => 0, 'worker' => 0, 'scheduler' => 0]);
+
+        $this->assertTerminationGrace([
+            'global' => ['terminationGracePeriodSeconds' => null],
+            'worker' => ['terminationGracePeriodSeconds' => null],
+        ], ['web' => null, 'worker' => null, 'scheduler' => null]);
+    }
+
+    private function assertTerminationGrace(array $overrides, array $expected): void
+    {
+        $podSpecs = [];
+        foreach (preg_split('/^---\s*\n/m', $this->renderChart($overrides)) as $document) {
+            if (! preg_match('/^kind: (Deployment|CronJob)$/m', $document, $kind)
+                || ! preg_match('/^  name: testapp-(web|worker|scheduler)$/m', $document, $name)) {
+                continue;
+            }
+
+            // Symfony YAML rejects the identical instance labels already emitted by sail.labels.
+            $document = preg_replace('/^( +app\.kubernetes\.io\/instance: [^\r\n]+)\n(?:[ \t]*\n)*\1$/m', '$1', $document);
+            $workload = \Symfony\Component\Yaml\Yaml::parse($document);
+            $podSpecs[$name[1]] = $kind[1] === 'CronJob'
+                ? $workload['spec']['jobTemplate']['spec']['template']['spec']
+                : $workload['spec']['template']['spec'];
+        }
+
+        foreach ($expected as $tier => $seconds) {
+            $this->assertArrayHasKey($tier, $podSpecs);
+            if ($seconds === null) {
+                $this->assertArrayNotHasKey('terminationGracePeriodSeconds', $podSpecs[$tier], $tier);
+            } else {
+                $this->assertArrayHasKey('terminationGracePeriodSeconds', $podSpecs[$tier], $tier);
+                $this->assertSame($seconds, $podSpecs[$tier]['terminationGracePeriodSeconds'], $tier);
+            }
+        }
+    }
+
     public function test_worker_liveness_checks_local_master_without_bootstrapping_laravel(): void
     {
         $worker = $this->renderWorkerContainer();
