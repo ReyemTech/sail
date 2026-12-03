@@ -4,6 +4,7 @@ namespace Laravel\Sail\Tests\Feature;
 
 use Illuminate\Support\Facades\File;
 use Laravel\Sail\Tests\TestCase;
+use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 use Symfony\Component\Yaml\Yaml;
 
@@ -448,8 +449,13 @@ YAML);
 
     private function renderGeneratedChart(bool $withProduction = false): array
     {
+        $helm = (new ExecutableFinder)->find('helm');
+        if ($helm === null) {
+            $this->markTestSkipped('helm CLI not available on PATH; skipping chart rendering.');
+        }
+
         $chart = $this->testBasePath.'/helm';
-        $command = ['helm', 'template', 'test-release', $chart, '-f', $this->valuesPath()];
+        $command = [$helm, 'template', 'test-release', $chart, '-f', $this->valuesPath()];
         if ($withProduction) {
             array_push($command, '-f', $chart.'/values.production.yaml');
         }
