@@ -27,6 +27,9 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
     spec:
+      {{- with include "sail.terminationGracePeriod" (dict "tier" (get .Values .tier) "global" .main.global) }}
+      {{- . | nindent 6 }}
+      {{- end }}
       {{- if .main.serviceAccountName }}
       serviceAccountName: {{ .main.serviceAccountName }}
       {{- end }}

@@ -141,6 +141,18 @@ limits:
 {{- end }}
 {{- end -}}
 
+{{/* Render the tier grace period, falling back to the global value. */}}
+{{- define "sail.terminationGracePeriod" -}}
+{{- $key := "terminationGracePeriodSeconds" -}}
+{{- $tier := .tier | default dict -}}
+{{- $global := .global | default dict -}}
+{{- if and (hasKey $tier $key) (ne (get $tier $key) nil) -}}
+terminationGracePeriodSeconds: {{ get $tier $key | int64 }}
+{{- else if and (hasKey $global $key) (ne (get $global $key) nil) -}}
+terminationGracePeriodSeconds: {{ get $global $key | int64 }}
+{{- end -}}
+{{- end -}}
+
 {{/*
 Render the env: entries shared by every Laravel pod (web, worker, scheduler).
 Wires SAIL_LOG_, DB_, REDIS_, REDIS_USE_SENTINEL, and AWS_/FILESYSTEM_DISK from
@@ -158,18 +170,21 @@ opt in via `redis.useSentinel: true` in values.yaml.
 {{- $s3 := dict -}}
 {{- $logging := dict -}}
 {{- $gotenberg := dict -}}
+{{- $headless := dict -}}
 {{- if .main -}}
 {{- $database = .main.database | default dict -}}
 {{- $redis = .main.redis | default dict -}}
 {{- $s3 = .main.s3 | default dict -}}
 {{- $logging = .main.logging | default dict -}}
 {{- $gotenberg = .main.gotenberg | default dict -}}
+{{- $headless = .main.headless | default dict -}}
 {{- else -}}
 {{- $database = .Values.database | default dict -}}
 {{- $redis = .Values.redis | default dict -}}
 {{- $s3 = .Values.s3 | default dict -}}
 {{- $logging = .Values.logging | default dict -}}
 {{- $gotenberg = .Values.gotenberg | default dict -}}
+{{- $headless = .Values.headless | default dict -}}
 {{- end }}
 - name: SAIL_LOG_MODE
   value: {{ $logging.mode | default "both" | quote }}
@@ -261,6 +276,18 @@ opt in via `redis.useSentinel: true` in values.yaml.
       optional: true
 - name: REDIS_USE_SENTINEL
   value: {{ ($redis.useSentinel | default false) | quote }}
+{{- if and (hasKey $redis "timeout") (ne $redis.timeout nil) }}
+- name: REDIS_TIMEOUT
+  value: {{ $redis.timeout | quote }}
+{{- end }}
+{{- if and (hasKey $redis "readTimeout") (ne $redis.readTimeout nil) }}
+- name: REDIS_READ_TIMEOUT
+  value: {{ $redis.readTimeout | quote }}
+{{- end }}
+{{- if and (hasKey $redis "retryInterval") (ne $redis.retryInterval nil) }}
+- name: REDIS_RETRY_INTERVAL
+  value: {{ $redis.retryInterval | quote }}
+{{- end }}
 {{- end }}
 {{- if $s3.secret }}
 - name: AWS_ACCESS_KEY_ID
@@ -297,6 +324,10 @@ opt in via `redis.useSentinel: true` in values.yaml.
 {{- if $gotenberg.enabled }}
 - name: GOTENBERG_URL
   value: {{ printf "http://%s-gotenberg:3000" (include "sail.name" .) | quote }}
+{{- end }}
+{{- if $headless.enabled }}
+- name: HEADLESS_URL
+  value: {{ printf "http://%s-headless:3000/content" (include "sail.name" .) | quote }}
 {{- end }}
 {{- end -}}
 

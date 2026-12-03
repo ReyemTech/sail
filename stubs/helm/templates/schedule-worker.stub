@@ -14,6 +14,9 @@ spec:
     spec:
       template:
         spec:
+          {{- with include "sail.terminationGracePeriod" (dict "tier" .Values.scheduler "global" .Values.global) }}
+          {{- . | nindent 10 }}
+          {{- end }}
           {{- if or .Values.worker.imagePullSecret .Values.global.imagePullSecret }}
           imagePullSecrets:
             - name: {{ .Values.worker.imagePullSecret | default .Values.global.imagePullSecret }}
