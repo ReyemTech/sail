@@ -107,8 +107,23 @@ class HelmTemplateTest extends TestCase
 
     private function assertTerminationGrace(array $overrides, array $expected): void
     {
+        $podSpecs = $this->extractPodSpecs($this->renderChart($overrides));
+
+        foreach ($expected as $tier => $seconds) {
+            $this->assertArrayHasKey($tier, $podSpecs);
+            if ($seconds === null) {
+                $this->assertArrayNotHasKey('terminationGracePeriodSeconds', $podSpecs[$tier], $tier);
+            } else {
+                $this->assertArrayHasKey('terminationGracePeriodSeconds', $podSpecs[$tier], $tier);
+                $this->assertSame($seconds, $podSpecs[$tier]['terminationGracePeriodSeconds'], $tier);
+            }
+        }
+    }
+
+    private function extractPodSpecs(string $rendered): array
+    {
         $podSpecs = [];
-        foreach (preg_split('/^---\s*\n/m', $this->renderChart($overrides)) as $document) {
+        foreach (preg_split('/^---\s*\n/m', $rendered) as $document) {
             if (! preg_match('/^kind: (Deployment|CronJob)$/m', $document, $kind)
                 || ! preg_match('/^  name: testapp-(web|worker|scheduler)$/m', $document, $name)) {
                 continue;
@@ -122,15 +137,7 @@ class HelmTemplateTest extends TestCase
                 : $workload['spec']['template']['spec'];
         }
 
-        foreach ($expected as $tier => $seconds) {
-            $this->assertArrayHasKey($tier, $podSpecs);
-            if ($seconds === null) {
-                $this->assertArrayNotHasKey('terminationGracePeriodSeconds', $podSpecs[$tier], $tier);
-            } else {
-                $this->assertArrayHasKey('terminationGracePeriodSeconds', $podSpecs[$tier], $tier);
-                $this->assertSame($seconds, $podSpecs[$tier]['terminationGracePeriodSeconds'], $tier);
-            }
-        }
+        return $podSpecs;
     }
 
     public function test_worker_liveness_checks_local_master_without_bootstrapping_laravel(): void
@@ -382,33 +389,120 @@ class HelmTemplateTest extends TestCase
             'REDIS_USE_SENTINEL=true must appear on web, worker, and scheduler when redis.useSentinel is true');
     }
 
+    public function test_optional_redis_timeouts_render_on_all_tiers(): void
+    {
+        $this->assertLaravelEnv($this->renderChart(['redis' => [
+            'secret' => 'test-redis-secret',
+            'timeout' => 2.5,
+            'readTimeout' => 2.5,
+            'retryInterval' => 100,
+        ]]), [
+            'REDIS_TIMEOUT' => '2.5',
+            'REDIS_READ_TIMEOUT' => '2.5',
+            'REDIS_RETRY_INTERVAL' => '100',
+        ]);
+    }
+
+    public function test_redis_timeout_zero_values_are_preserved(): void
+    {
+        foreach ([0, '0'] as $zero) {
+            $this->assertLaravelEnv($this->renderChart(['redis' => [
+                'secret' => 'test-redis-secret',
+                'timeout' => $zero,
+                'readTimeout' => $zero,
+                'retryInterval' => $zero,
+            ]]), [
+                'REDIS_TIMEOUT' => '0',
+                'REDIS_READ_TIMEOUT' => '0',
+                'REDIS_RETRY_INTERVAL' => '0',
+            ]);
+        }
+
+        $this->assertLaravelEnv($this->renderChart(['redis' => [
+            'secret' => 'test-redis-secret',
+            'timeout' => 0,
+            'readTimeout' => null,
+            'retryInterval' => null,
+        ]]), [
+            'REDIS_TIMEOUT' => '0',
+            'REDIS_READ_TIMEOUT' => null,
+            'REDIS_RETRY_INTERVAL' => null,
+        ]);
+    }
+
+    public function test_unconfigured_redis_timeouts_are_omitted(): void
+    {
+        foreach ([
+            ['secret' => 'test-redis-secret'],
+            ['secret' => 'test-redis-secret', 'timeout' => null, 'readTimeout' => null, 'retryInterval' => null],
+            ['secret' => '', 'timeout' => 2.5, 'readTimeout' => 2.5, 'retryInterval' => 100],
+        ] as $redis) {
+            $this->assertLaravelEnv($this->renderChart(['redis' => $redis]), [
+                'REDIS_TIMEOUT' => null,
+                'REDIS_READ_TIMEOUT' => null,
+                'REDIS_RETRY_INTERVAL' => null,
+            ]);
+        }
+    }
+
+    public function test_headless_url_requires_enabled(): void
+    {
+        $enabled = $this->renderChart(['headless' => ['enabled' => true]]);
+        $this->assertLaravelEnv($enabled, ['HEADLESS_URL' => 'http://testapp-headless:3000/content']);
+        $this->assertDoesNotMatchRegularExpression('/^  name: testapp-headless$/m', $enabled);
+
+        foreach ([[], ['headless' => ['enabled' => false]]] as $overrides) {
+            $disabled = $this->renderChart($overrides);
+            $this->assertLaravelEnv($disabled, ['HEADLESS_URL' => null]);
+            $this->assertDoesNotMatchRegularExpression('/^  name: testapp-headless$/m', $disabled);
+        }
+    }
+
+    public function test_headless_null_and_app_null_render_safely(): void
+    {
+        foreach ([['headless' => null], ['headless' => null, 'app' => null]] as $overrides) {
+            $out = $this->renderChart($overrides);
+            $this->assertLaravelEnv($out, ['HEADLESS_URL' => null]);
+            $this->assertDoesNotMatchRegularExpression('/^  name: testapp-headless$/m', $out);
+            $this->assertSame('stderr', $this->extractSecretStringData($out, 'testapp-defaults')['LOG_CHANNEL']);
+        }
+    }
+
     public function test_redis_acl_credentials_are_optional_secret_refs(): void
     {
-        $out = $this->renderChart(['redis' => ['secret' => 'test-redis-secret']]);
-
+        $references = [];
         foreach ([
             'REDIS_USERNAME' => 'username',
             'REDIS_SENTINEL_USERNAME' => 'sentinel_username',
             'REDIS_SENTINEL_PASSWORD' => 'sentinel_password',
         ] as $environmentName => $secretKey) {
-            $pattern = '/name:\s*'.preg_quote($environmentName, '/').'
-                \s+valueFrom:
-                \s+secretKeyRef:
-                \s+name:\s*test-redis-secret
-                \s+key:\s*'.preg_quote($secretKey, '/').'
-                \s+optional:\s*true/sx';
-
-            $this->assertSame(
-                3,
-                preg_match_all($pattern, $out),
-                $environmentName.' must be an optional Secret reference in web, worker, and scheduler'
-            );
+            $references[$environmentName] = ['secretKeyRef' => [
+                'name' => 'test-redis-secret',
+                'key' => $secretKey,
+                'optional' => true,
+            ]];
         }
 
-        $withoutRedis = $this->renderChart();
-        $this->assertStringNotContainsString('name: REDIS_USERNAME', $withoutRedis);
-        $this->assertStringNotContainsString('name: REDIS_SENTINEL_USERNAME', $withoutRedis);
-        $this->assertStringNotContainsString('name: REDIS_SENTINEL_PASSWORD', $withoutRedis);
+        $this->assertLaravelEnv($this->renderChart(['redis' => ['secret' => 'test-redis-secret']]), $references);
+        $this->assertLaravelEnv($this->renderChart(), array_fill_keys(array_keys($references), null));
+    }
+
+    private function assertLaravelEnv(string $rendered, array $expected): void
+    {
+        $podSpecs = $this->extractPodSpecs($rendered);
+        foreach (['web', 'worker', 'scheduler'] as $tier) {
+            $this->assertArrayHasKey($tier, $podSpecs);
+            $env = $podSpecs[$tier]['containers'][0]['env'];
+            foreach ($expected as $name => $value) {
+                $matches = array_values(array_filter($env, fn ($entry) => $entry['name'] === $name));
+                $message = $tier.' '.$name;
+                $this->assertCount($value === null ? 0 : 1, $matches, $message);
+                if ($value !== null) {
+                    $field = is_array($value) ? 'valueFrom' : 'value';
+                    $this->assertSame($value, $matches[0][$field], $message);
+                }
+            }
+        }
     }
 
     public function test_scheduler_now_has_db_and_redis_env_wired(): void

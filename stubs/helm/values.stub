@@ -302,6 +302,9 @@ database:
 redis:
     secret: ""            # nimbus Redis replicated secret (host, port, password, uri)
     retryAfter: 660       # REDIS_QUEUE_RETRY_AFTER — seconds a queued job may run before retry
+    timeout: null         # REDIS_TIMEOUT — connection timeout in seconds
+    readTimeout: null     # REDIS_READ_TIMEOUT — read timeout in seconds
+    retryInterval: null   # REDIS_RETRY_INTERVAL — retry interval in milliseconds
 s3:
     secret: ""            # nimbus MinIO replicated secret (accessKeyId, secretAccessKey, bucket, endpoint)
     region: us-east-1     # AWS_DEFAULT_REGION
@@ -350,6 +353,11 @@ gotenberg:
     image: gotenberg/gotenberg:8
     replicas: 1
     apiTimeout: 60s
+
+# Sets HEADLESS_URL for the web, worker, and scheduler pods when enabled.
+# The consumer chart must provide a Service named <name>-headless on port 3000.
+headless:
+    enabled: false
 
 # Ingress settings (e.g., for Traefik or NGINX)
 ingress:
