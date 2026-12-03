@@ -226,6 +226,12 @@ opt in via `redis.useSentinel: true` in values.yaml.
     secretKeyRef:
       name: {{ $redis.secret }}
       key: password
+- name: REDIS_USERNAME
+  valueFrom:
+    secretKeyRef:
+      name: {{ $redis.secret }}
+      key: username
+      optional: true
 - name: REDIS_SENTINEL_HOST
   valueFrom:
     secretKeyRef:
@@ -241,6 +247,18 @@ opt in via `redis.useSentinel: true` in values.yaml.
     secretKeyRef:
       name: {{ $redis.secret }}
       key: sentinel_service
+- name: REDIS_SENTINEL_USERNAME
+  valueFrom:
+    secretKeyRef:
+      name: {{ $redis.secret }}
+      key: sentinel_username
+      optional: true
+- name: REDIS_SENTINEL_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ $redis.secret }}
+      key: sentinel_password
+      optional: true
 - name: REDIS_USE_SENTINEL
   value: {{ ($redis.useSentinel | default false) | quote }}
 {{- end }}

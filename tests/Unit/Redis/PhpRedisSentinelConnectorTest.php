@@ -17,6 +17,36 @@ use RuntimeException;
  */
 class PhpRedisSentinelConnectorTest extends TestCase
 {
+    public function test_sentinel_acl_auth_uses_username_and_password_array(): void
+    {
+        $connector = new SentinelAuthProbeConnector;
+
+        $this->assertSame(['sentinel-user', 'sentinel-password'], $connector->auth([
+            'sentinel_username' => 'sentinel-user',
+            'sentinel_password' => 'sentinel-password',
+            'password' => 'app-password',
+        ]));
+    }
+
+    public function test_sentinel_auth_falls_back_to_legacy_password_string(): void
+    {
+        $connector = new SentinelAuthProbeConnector;
+
+        $this->assertSame('shared-password', $connector->auth(['password' => 'shared-password']));
+        $this->assertSame('sentinel-password', $connector->auth([
+            'sentinel_password' => 'sentinel-password',
+            'password' => 'shared-password',
+        ]));
+        $this->assertSame(['sentinel-user', 'shared-password'], $connector->auth([
+            'sentinel_username' => 'sentinel-user',
+            'password' => 'shared-password',
+        ]));
+        $this->assertSame('shared-password', $connector->auth([
+            'sentinel_password' => '',
+            'password' => 'shared-password',
+        ]));
+    }
+
     public function test_short_circuits_when_sentinel_host_missing(): void
     {
         $connector = new ShortCircuitProbeConnector;
@@ -94,6 +124,14 @@ class PhpRedisSentinelConnectorTest extends TestCase
         $this->assertSame('10.0.0.42', $resolved['host']);
         $this->assertSame(6380, $resolved['port']);
         $this->assertIsInt($resolved['port'], 'Port must be cast to int — phpredis::connect() expects int.');
+    }
+}
+
+class SentinelAuthProbeConnector extends PhpRedisSentinelConnector
+{
+    public function auth(array $config): string|array|null
+    {
+        return $this->sentinelAuth($config);
     }
 }
 
