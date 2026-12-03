@@ -1,5 +1,14 @@
 # Release Notes
 
+## [3.9.0](https://github.com/ReyemTech/sail/compare/v3.8.7...v3.9.0) (2026-12-03)
+
+
+### Features
+
+* **helm:** map Redis ACL secrets from Sail chart ([9d03de8](https://github.com/ReyemTech/sail/commit/9d03de8fb53ed16382fb67f12e3fe27d05ebac62))
+* **redis:** support separate Sentinel ACL credentials ([2aad485](https://github.com/ReyemTech/sail/commit/2aad485373992024d0a8f85ebba3c7ff3501430b))
+* **redis:** support separate Sentinel ACL credentials ([d3eec3a](https://github.com/ReyemTech/sail/commit/d3eec3a5d71e26720de95241fec0232861046b76))
+
 ## [3.8.7](https://github.com/ReyemTech/sail/compare/v3.8.6...v3.8.7) (2026-10-22)
 
 
