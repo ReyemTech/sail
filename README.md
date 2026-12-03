@@ -450,6 +450,26 @@ php artisan sail:helm:validate
 
 Stubs live in `stubs/helm`. User-owned overrides belong in `values.production.yaml`, which is never overwritten by regeneration.
 
+### Optional workload settings
+
+- Set `global.terminationGracePeriodSeconds` in seconds for all Laravel pods. Each tier (`web`, `worker`, or `scheduler`) can override it. A tier value of `null` or an omitted key inherits the global value. When both are unset, Kubernetes supplies its default. An explicit `0` sets a zero-second grace period.
+- Set `redis.timeout` and `redis.readTimeout` in seconds (fractional values are accepted) and `redis.retryInterval` in milliseconds. With `redis.secret` configured, each non-null setting is passed to the Laravel pods as a string, including `"0"`. Omitted or null settings add no tuning variables, leaving environment-secret or application defaults in effect. The optional Redis username, Sentinel username, and Sentinel password references remain available through the configured secret.
+- Set `headless.enabled: true` to set `HEADLESS_URL` on all three Laravel tiers. The URL is `http://<sail.name>-headless:3000/content`. Supply your own Deployment and matching Service on port 3000. Sail only wires the endpoint and retains consumer templates whose filenames do not match a Sail stub. Headless is disabled by default, so the chart adds no `HEADLESS_URL` unless enabled.
+
+Example consumer settings to put in `values.production.yaml`:
+
+```yaml
+worker:
+  terminationGracePeriodSeconds: 360
+redis:
+  secret: my-redis-secret
+  timeout: 2.5
+  readTimeout: 2.5
+  retryInterval: 100
+```
+
+Apply the overrides after the base values with `-f helm/values.yaml -f helm/values.production.yaml`.
+
 ### Rollback
 
 ```bash
