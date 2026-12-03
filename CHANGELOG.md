@@ -1,5 +1,14 @@
 # Release Notes
 
+## [3.9.1](https://github.com/ReyemTech/sail/compare/v3.9.0...v3.9.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **helm:** preserve consumer settings during chart regeneration ([8d53b03](https://github.com/ReyemTech/sail/commit/8d53b03acafd25322b7f861f09a0a42fc7e1fae4))
+* **helm:** preserve optional pod termination grace ([e2bf5bc](https://github.com/ReyemTech/sail/commit/e2bf5bcd064c72b4b2c77db48ae9336a1007ecda))
+* **helm:** preserve Redis tuning and headless environment ([5d87ae6](https://github.com/ReyemTech/sail/commit/5d87ae601ff45ae0185293df24998943068c4c44))
+
 ## [3.9.0](https://github.com/ReyemTech/sail/compare/v3.8.7...v3.9.0) (2026-12-03)
 
 
