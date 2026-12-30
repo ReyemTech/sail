@@ -1,5 +1,13 @@
 # Release Notes
 
+## [3.9.2](https://github.com/ReyemTech/sail/compare/v3.9.1...v3.9.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* **nginx:** send relative redirects so the origin hostname never leaks ([10a0ab5](https://github.com/ReyemTech/sail/commit/10a0ab5efca1136572dc5402f2ba7ef7cb95ef6d))
+* **nginx:** send relative redirects so the origin hostname never leaks ([2385c06](https://github.com/ReyemTech/sail/commit/2385c06fc71380734c3cdaebb1576ce284a782bc))
+
 ## [3.9.1](https://github.com/ReyemTech/sail/compare/v3.9.0...v3.9.1) (2026-12-03)
 
 
